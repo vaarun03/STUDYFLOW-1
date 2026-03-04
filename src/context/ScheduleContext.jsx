@@ -1,5 +1,7 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useContext, useState, useEffect } from 'react';
 import { addDays, format, isBefore, parseISO } from 'date-fns';
+import { db } from '../firebase';
+import { collection, addDoc, onSnapshot, doc, updateDoc } from 'firebase/firestore';
 
 const ScheduleContext = createContext();
 
@@ -10,10 +12,7 @@ export const ScheduleProvider = ({ children }) => {
     const [studyHours, setStudyHours] = useState(2); // default 2 hours/day
     const [generatedSchedule, setGeneratedSchedule] = useState([]);
     const [notifications, setNotifications] = useState([]);
-    const [courses, setCourses] = useState([
-        { id: 1, title: 'Advanced Calculus', description: 'Master differential equations and integrals', tutorName: 'Dr. Jane Smith', tutorQuals: 'PhD Mathematics', studentsApplied: [] },
-        { id: 2, title: 'Physics 101', description: 'Mechanics and Thermodynamics', tutorName: 'Prof. Alan Turing', tutorQuals: 'MSc Physics', studentsApplied: [] }
-    ]);
+    const [courses, setCourses] = useState([]);
     const [tutorNotifications, setTutorNotifications] = useState([]);
 
     // Doubts Store: { id, courseId, studentName, studentEmail, text, reply, date }
@@ -21,6 +20,34 @@ export const ScheduleProvider = ({ children }) => {
 
     // Live Sessions Store: { id, courseId, topic, date, time, link }
     const [liveSessions, setLiveSessions] = useState([]);
+
+    // Recorded Classes Store: { id, courseId, title, url, dateAdded }
+    const [recordedClasses, setRecordedClasses] = useState([]);
+
+    useEffect(() => {
+        const unsubCourses = onSnapshot(collection(db, 'courses'), (snapshot) => {
+            setCourses(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+        });
+
+        const unsubDoubts = onSnapshot(collection(db, 'doubts'), (snapshot) => {
+            setDoubts(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })).sort((a, b) => new Date(a.date) - new Date(b.date)));
+        });
+
+        const unsubLive = onSnapshot(collection(db, 'liveSessions'), (snapshot) => {
+            setLiveSessions(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+        });
+
+        const unsubRecorded = onSnapshot(collection(db, 'recordedClasses'), (snapshot) => {
+            setRecordedClasses(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })).sort((a, b) => new Date(b.dateAdded) - new Date(a.dateAdded)));
+        });
+
+        return () => {
+            unsubCourses();
+            unsubDoubts();
+            unsubLive();
+            unsubRecorded();
+        };
+    }, []);
 
     const clearSchedule = () => {
         setGeneratedSchedule([]);
@@ -52,55 +79,65 @@ export const ScheduleProvider = ({ children }) => {
         setNotifications(prev => prev.filter(n => n.id !== id));
     };
 
-    const addCourse = (title, description, tutorName, tutorQuals) => {
-        setCourses(prev => [...prev, { id: Date.now(), title, description, tutorName, tutorQuals, studentsApplied: [] }]);
+    const addCourse = async (title, description, tutorName, tutorQuals) => {
+        await addDoc(collection(db, 'courses'), {
+            title, description, tutorName, tutorQuals, studentsApplied: []
+        });
     };
 
-    const applyForCourse = (courseId, studentObj) => {
-        setCourses(prev => prev.map(c => {
-            if (c.id === courseId) {
-                // Add to tutor notifications
-                setTutorNotifications(nPrev => [
-                    ...nPrev,
-                    { id: Date.now(), message: `Student ${studentObj.name} was interested in learning this course: ${c.title}`, type: 'info' }
-                ]);
-                return { ...c, studentsApplied: [...c.studentsApplied, studentObj] };
-            }
-            return c;
-        }));
+    const applyForCourse = async (courseId, studentObj) => {
+        const course = courses.find(c => c.id === courseId);
+        if (course && !course.studentsApplied.some(s => s.email === studentObj.email)) {
+            const courseRef = doc(db, 'courses', String(courseId));
+            await updateDoc(courseRef, {
+                studentsApplied: [...course.studentsApplied, studentObj]
+            });
+            // Add local notification for tutor dashboard interaction preview
+            setTutorNotifications(nPrev => [
+                ...nPrev,
+                { id: Date.now(), message: `Student ${studentObj.name} was interested in learning this course: ${course.title}`, type: 'info' }
+            ]);
+        }
     };
 
     const clearTutorNotification = (id) => {
         setTutorNotifications(prev => prev.filter(n => n.id !== id));
     };
 
-    const addDoubt = (courseId, studentName, studentEmail, text) => {
-        setDoubts(prev => [...prev, {
-            id: Date.now(),
+    const addDoubt = async (courseId, studentName, studentEmail, text) => {
+        await addDoc(collection(db, 'doubts'), {
             courseId,
             studentName,
             studentEmail,
             text,
             reply: null,
             date: format(new Date(), 'yyyy-MM-dd HH:mm')
-        }]);
+        });
     };
 
-    const replyToDoubt = (doubtId, replyText) => {
-        setDoubts(prev => prev.map(d =>
-            d.id === doubtId ? { ...d, reply: replyText } : d
-        ));
+    const replyToDoubt = async (doubtId, replyText) => {
+        await updateDoc(doc(db, 'doubts', String(doubtId)), {
+            reply: replyText
+        });
     };
 
-    const addLiveSession = (courseId, topic, date, time, link) => {
-        setLiveSessions(prev => [...prev, {
-            id: Date.now(),
+    const addLiveSession = async (courseId, topic, date, time, link) => {
+        await addDoc(collection(db, 'liveSessions'), {
             courseId,
             topic,
             date,
             time,
             link
-        }]);
+        });
+    };
+
+    const addRecordedClass = async (courseId, title, url) => {
+        await addDoc(collection(db, 'recordedClasses'), {
+            courseId,
+            title,
+            url,
+            dateAdded: format(new Date(), 'yyyy-MM-dd HH:mm')
+        });
     };
 
     // Mock Scheduling Algorithm
@@ -190,7 +227,9 @@ export const ScheduleProvider = ({ children }) => {
             addDoubt,
             replyToDoubt,
             liveSessions,
-            addLiveSession
+            addLiveSession,
+            recordedClasses,
+            addRecordedClass
         }}>
             {children}
         </ScheduleContext.Provider>

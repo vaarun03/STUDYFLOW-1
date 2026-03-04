@@ -16,9 +16,11 @@ const Login = () => {
     const [regEmail, setRegEmail] = useState('');
     const [regPassword, setRegPassword] = useState('');
     const [regError, setRegError] = useState('');
+    const [loginSuccess, setLoginSuccess] = useState('');
 
     const handleLogin = async (roleAttempt) => {
         setError(''); // reset error
+        setLoginSuccess(''); // reset success message
 
         if (!email.trim() || !password) {
             setError('Please enter both your email and password.');
@@ -72,15 +74,20 @@ const Login = () => {
             };
             await setDoc(doc(db, 'users', user.uid), userProfile);
 
-            // Backward compatibility local storage
-            localStorage.setItem('eduai_active_user', JSON.stringify(userProfile));
+            // Do not auto-login; sign them out of the Firebase auth state
+            await auth.signOut();
 
             // Clear form
             setRegName('');
             setRegEmail('');
             setRegPassword('');
 
-            navigate(`/${roleAttempt}`);
+            // Show success message and flip the card back to Login
+            setLoginSuccess('Account created successfully! Please log in.');
+            const checkbox = document.getElementById('reg-log');
+            if (checkbox) {
+                checkbox.checked = false;
+            }
         } catch (err) {
             setRegError(err.message);
         }
@@ -108,6 +115,12 @@ const Login = () => {
                                                     {error && (
                                                         <div style={{ color: '#ef4444', backgroundColor: 'rgba(239, 68, 68, 0.1)', padding: '0.5rem', borderRadius: '4px', marginBottom: '1rem', fontSize: '13px' }}>
                                                             {error}
+                                                        </div>
+                                                    )}
+
+                                                    {loginSuccess && (
+                                                        <div style={{ color: '#10b981', backgroundColor: 'rgba(16, 185, 129, 0.1)', padding: '0.5rem', borderRadius: '4px', marginBottom: '1rem', fontSize: '13px' }}>
+                                                            {loginSuccess}
                                                         </div>
                                                     )}
 

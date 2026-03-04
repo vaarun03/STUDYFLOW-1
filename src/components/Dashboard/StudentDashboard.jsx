@@ -1,11 +1,11 @@
 import React from 'react';
 import { useSchedule } from '../../context/ScheduleContext';
 import DynamicCalendar from '../Schedule/DynamicCalendar';
-import { Flame, CheckCircle, Target, X, BookOpen, MessageSquare, Video } from 'lucide-react';
+import { Flame, CheckCircle, Target, X, BookOpen, MessageSquare, Video, PlayCircle } from 'lucide-react';
 import { isToday, parseISO } from 'date-fns';
 
 const StudentDashboard = () => {
-    const { generatedSchedule, notifications, clearNotification, deadlines, courses, applyForCourse, doubts, addDoubt, liveSessions } = useSchedule();
+    const { generatedSchedule, notifications, clearNotification, deadlines, courses, applyForCourse, doubts, addDoubt, liveSessions, recordedClasses } = useSchedule();
 
     const currentUser = JSON.parse(localStorage.getItem('eduai_active_user') || '{}');
     const [applyingCourseId, setApplyingCourseId] = React.useState(null);
@@ -182,6 +182,37 @@ const StudentDashboard = () => {
 
                     <div className="card">
                         <h3 className="heading-3" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                            <PlayCircle size={20} className="text-primary" /> Recorded Classes
+                        </h3>
+                        {enrolledCourses.length > 0 ? (
+                            <div style={{ display: 'grid', gap: '1rem' }}>
+                                {recordedClasses && recordedClasses.filter(rc => enrolledCourses.some(c => c.id === rc.courseId)).length > 0 ? (
+                                    recordedClasses.filter(rc => enrolledCourses.some(c => c.id === rc.courseId)).map(rec => {
+                                        const cTitle = courses.find(c => c.id === rec.courseId)?.title;
+                                        return (
+                                            <div key={rec.id} style={{ display: 'flex', flexDirection: 'column', padding: '1rem', backgroundColor: 'var(--bg-surface-hover)', borderRadius: 'var(--radius-md)', borderLeft: '4px solid var(--primary-color)' }}>
+                                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.25rem' }}>
+                                                    <span style={{ fontWeight: 600, fontSize: '1.05rem' }}>{rec.title}</span>
+                                                    <div style={{ textAlign: 'right' }}>
+                                                        <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Posted: {rec.dateAdded}</div>
+                                                    </div>
+                                                </div>
+                                                <div className="text-sm text-secondary" style={{ marginBottom: '1rem' }}>Course: <strong>{cTitle}</strong></div>
+                                                <a href={rec.url} target="_blank" rel="noreferrer" className="btn btn-secondary" style={{ display: 'inline-flex', padding: '0.4rem 0.8rem', fontSize: '0.85rem', width: 'fit-content' }}>Watch Video</a>
+                                            </div>
+                                        )
+                                    })
+                                ) : (
+                                    <p className="text-muted text-sm text-center">No recorded classes scheduled for your courses at the moment.</p>
+                                )}
+                            </div>
+                        ) : (
+                            <p className="text-muted text-sm border p-4 rounded text-center">You must be enrolled in a course to view recorded classes.</p>
+                        )}
+                    </div>
+
+                    <div className="card">
+                        <h3 className="heading-3" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                             <MessageSquare size={20} className="text-primary" /> Ask a Doubt
                         </h3>
                         {enrolledCourses.length > 0 ? (
@@ -205,7 +236,7 @@ const StudentDashboard = () => {
                                     className="btn btn-primary"
                                     disabled={!selectedCourseForDoubt || !doubtText.trim()}
                                     onClick={() => {
-                                        addDoubt(Number(selectedCourseForDoubt), currentUser.name, currentUser.email, doubtText);
+                                        addDoubt(selectedCourseForDoubt, currentUser.name, currentUser.email, doubtText);
                                         setDoubtText('');
                                     }}
                                 >

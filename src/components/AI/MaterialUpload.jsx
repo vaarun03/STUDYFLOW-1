@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { UploadCloud, FileText, Video, MessageSquare, ShieldCheck, Loader2 } from 'lucide-react';
+import { GoogleGenAI } from '@google/genai';
 
 const MaterialUpload = () => {
     const [file, setFile] = useState(null);
@@ -21,20 +22,30 @@ const MaterialUpload = () => {
         if (droppedFile) processFile(droppedFile);
     };
 
-    const processFile = (file) => {
+    const processFile = async (file) => {
         setFile(file);
         setStatus('summarizing');
 
-        // Mocking an AI delay
-        setTimeout(() => {
+        try {
             const topic = file.name.split('.')[0] || "the document";
-            setSummary(`This document, "${file.name}", covers the core principles of ${topic}. It provides a comprehensive overview of the key concepts, historical context, and practical applications related to ${topic}. The central thesis argues that mastering ${topic} requires a strong foundational understanding of its underlying mechanics.`);
+            const ai = new GoogleGenAI({ apiKey: import.meta.env.VITE_GEMINI_API_KEY });
+
+            const response = await ai.models.generateContent({
+                model: 'gemini-2.5-flash',
+                contents: `Write a short, engaging 3-sentence summary introducing educational concepts related to the topic: "${topic}". Assume it is for a student's study guide.`
+            });
+
+            setSummary(response.text);
             setStatus('ready');
-            setChatHistory(prev => [...prev, { role: 'ai', text: `I've analyzed "${file.name}". I've generated a summary and study notes for you. Feel free to ask me questions about it!` }]);
-        }, 2500);
+            setChatHistory(prev => [...prev, { role: 'ai', text: `I've analyzed the topic "${topic}" based on your upload. I generated a fresh study summary for you. What would you like to explore first?` }]);
+        } catch (err) {
+            console.error(err);
+            setSummary(`Failed to analyze document via AI. Ensure your API Key is valid.`);
+            setStatus('ready');
+        }
     };
 
-    const handleChatSubmit = (e) => {
+    const handleChatSubmit = async (e) => {
         e.preventDefault();
         if (!chatMessage.trim()) return;
 
@@ -42,14 +53,23 @@ const MaterialUpload = () => {
         setChatHistory(prev => [...prev, { role: 'user', text: userMsg }]);
         setChatMessage('');
 
-        // Mock AI response
-        setTimeout(() => {
-            if (file) {
-                setChatHistory(prev => [...prev, { role: 'ai', text: `Based on your document "${file.name}", here is what I found about "${userMsg}": It is a key concept that explains the mechanics outlined in the material.` }]);
-            } else {
-                setChatHistory(prev => [...prev, { role: 'ai', text: `I can certainly help you with "${userMsg}"! Since you haven't uploaded specific material, here is a general explanation: It's an important principle that plays a core role in understanding this topic.` }]);
-            }
-        }, 1000);
+        try {
+            const ai = new GoogleGenAI({ apiKey: import.meta.env.VITE_GEMINI_API_KEY });
+
+            // Build simple context from previous messages
+            const historyContext = chatHistory.map(msg => `${msg.role === 'ai' ? 'Tutor' : 'Student'}: ${msg.text}`).join('\n');
+            const documentContext = file ? `We are currently discussing a document about "${file.name}".` : `We are having a general tutoring session.`;
+
+            const response = await ai.models.generateContent({
+                model: 'gemini-2.5-flash',
+                contents: `You are a helpful, encouraging AI Tutor. Keep answers to 2-3 short paragraphs maximum.\n${documentContext}\n\nConversation history:\n${historyContext}\nStudent: ${userMsg}\nTutor:`
+            });
+
+            setChatHistory(prev => [...prev, { role: 'ai', text: response.text }]);
+        } catch (err) {
+            console.error(err);
+            setChatHistory(prev => [...prev, { role: 'ai', text: `Sorry, I encountered an error connecting to my brain. Check the API key console logs!` }]);
+        }
     };
 
     return (

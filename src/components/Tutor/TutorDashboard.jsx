@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
-import { Users, BookOpen, AlertCircle, CheckCircle, Activity, Plus, X, Calendar, CheckCircle2, Circle, MessageSquare, Video } from 'lucide-react';
+import { Users, BookOpen, AlertCircle, CheckCircle, Activity, Plus, X, Calendar, CheckCircle2, Circle, MessageSquare, Video, PlayCircle } from 'lucide-react';
 import { useSchedule } from '../../context/ScheduleContext';
 
 const TutorDashboard = () => {
-    const { deadlines, generatedSchedule, updateApprovalStatus, courses, addCourse, tutorNotifications, clearTutorNotification, doubts, replyToDoubt, liveSessions, addLiveSession } = useSchedule();
+    const { deadlines, generatedSchedule, updateApprovalStatus, courses, addCourse, tutorNotifications, clearTutorNotification, doubts, replyToDoubt, liveSessions, addLiveSession, recordedClasses, addRecordedClass } = useSchedule();
     const [courseTitle, setCourseTitle] = useState('');
     const [courseDesc, setCourseDesc] = useState('');
     const currentUser = JSON.parse(localStorage.getItem('eduai_active_user') || '{}');
@@ -49,12 +49,27 @@ const TutorDashboard = () => {
     const handleScheduleSession = (e) => {
         e.preventDefault();
         if (lsCourseId && lsTopic && lsDate && lsTime && lsLink) {
-            addLiveSession(Number(lsCourseId), lsTopic, lsDate, lsTime, lsLink);
+            addLiveSession(lsCourseId, lsTopic, lsDate, lsTime, lsLink);
             setLsCourseId('');
             setLsTopic('');
             setLsDate('');
             setLsTime('');
             setLsLink('');
+        }
+    };
+
+    // Recorded Class Form State
+    const [rcCourseId, setRcCourseId] = useState('');
+    const [rcTitle, setRcTitle] = useState('');
+    const [rcUrl, setRcUrl] = useState('');
+
+    const handleUploadClass = (e) => {
+        e.preventDefault();
+        if (rcCourseId && rcTitle && rcUrl) {
+            addRecordedClass(rcCourseId, rcTitle, rcUrl);
+            setRcCourseId('');
+            setRcTitle('');
+            setRcUrl('');
         }
     };
 
@@ -361,6 +376,65 @@ const TutorDashboard = () => {
                                     })
                                 ) : (
                                     <p className="text-muted text-sm border p-4 rounded text-center">No upcoming live sessions scheduled.</p>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Recorded Classes Management */}
+                <div className="card glass-panel" style={{ gridColumn: '1 / -1' }}>
+                    <h3 className="heading-3 mb-4" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        <PlayCircle className="text-primary" size={20} /> Recorded Classes
+                    </h3>
+                    <p className="text-secondary text-sm mb-4">Upload past sessions or lecture videos for students to watch anytime.</p>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '2rem' }}>
+                        {/* Upload Class Form */}
+                        <div style={{ backgroundColor: 'var(--bg-color)', padding: '1.5rem', borderRadius: 'var(--radius-md)' }}>
+                            <h4 style={{ fontWeight: 600, marginBottom: '1rem' }}>Upload Video Link</h4>
+                            <form onSubmit={handleUploadClass} style={{ display: 'grid', gap: '0.75rem' }}>
+                                <div>
+                                    <label className="label">Select Course</label>
+                                    <select className="input-field" value={rcCourseId} onChange={e => setRcCourseId(e.target.value)} required>
+                                        <option value="">-- Choose Course --</option>
+                                        {myCourses.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}
+                                    </select>
+                                </div>
+                                <div>
+                                    <label className="label">Class Title</label>
+                                    <input type="text" className="input-field" value={rcTitle} onChange={e => setRcTitle(e.target.value)} required placeholder="e.g. Intro to Arrays" />
+                                </div>
+                                <div>
+                                    <label className="label">Video URL (YouTube, Drive, etc.)</label>
+                                    <input type="url" className="input-field" value={rcUrl} onChange={e => setRcUrl(e.target.value)} required placeholder="https://youtube.com/..." />
+                                </div>
+                                <button type="submit" className="btn btn-primary" style={{ width: '100%', marginTop: '0.5rem' }}>
+                                    <Plus size={18} /> Post Class
+                                </button>
+                            </form>
+                        </div>
+                        {/* Published Classes List */}
+                        <div>
+                            <h4 style={{ fontWeight: 600, marginBottom: '1rem' }}>Published Classes</h4>
+                            <div style={{ display: 'grid', gap: '1rem' }}>
+                                {recordedClasses && recordedClasses.filter(rc => myCourseIds.includes(rc.courseId)).length > 0 ? (
+                                    recordedClasses.filter(rc => myCourseIds.includes(rc.courseId)).map((rec) => {
+                                        const cTitle = courses.find(c => c.id === rec.courseId)?.title;
+                                        return (
+                                            <div key={rec.id} style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', padding: '1rem', backgroundColor: 'var(--bg-surface-hover)', borderRadius: 'var(--radius-md)', borderLeft: '4px solid var(--primary-color)' }}>
+                                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                                    <span style={{ fontWeight: 600, fontSize: '1.05rem' }}>{rec.title}</span>
+                                                    <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Posted: {rec.dateAdded}</span>
+                                                </div>
+                                                <div className="text-sm text-secondary">Course: <strong>{cTitle}</strong></div>
+                                                <div style={{ marginTop: '0.5rem' }}>
+                                                    <a href={rec.url} target="_blank" rel="noreferrer" className="btn btn-secondary" style={{ display: 'inline-flex', padding: '0.4rem 0.8rem', fontSize: '0.85rem' }}>Watch Video</a>
+                                                </div>
+                                            </div>
+                                        )
+                                    })
+                                ) : (
+                                    <p className="text-muted text-sm border p-4 rounded text-center">No recorded classes published yet.</p>
                                 )}
                             </div>
                         </div>
